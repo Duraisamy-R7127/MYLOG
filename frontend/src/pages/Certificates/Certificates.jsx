@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Award, Plus, Search, Download, Eye, Edit2, Trash2, ExternalLink } from 'lucide-react';
 import { toast } from 'react-toastify';
-import api, { buildAuthedFileUrl } from '../../services/api';
+import api, { buildAuthedFileUrl, downloadAuthedFile } from '../../services/api';
 import Modal from '../../components/Modal';
 import EmptyState from '../../components/EmptyState';
 import LoadingSpinner from '../../components/LoadingSpinner';
@@ -205,7 +205,7 @@ const Certificates = () => {
                   )}
                 </div>
                 <div className="flex items-center gap-1">
-                  {c.file?.storagePath && (
+                  {(c.file?.blobId || c.file?.storagePath) && (
                     <>
                       <button
                         onClick={() => setPreviewCert(c)}
@@ -214,13 +214,17 @@ const Certificates = () => {
                       >
                         <Eye className="w-4 h-4" />
                       </button>
-                      <a
-                        href={buildAuthedFileUrl(`/certificates/${c._id}/download`)}
-                        className="p-2 rounded-lg text-[var(--accent)]"
+                      <button
+                        onClick={() =>
+                          downloadAuthedFile(`/certificates/${c._id}/download`, c.file?.originalName || c.name).catch(
+                            (err) => toast.error(err.response?.data?.message || 'Failed to download certificate.')
+                          )
+                        }
+                        className="p-2 rounded-lg text-[var(--accent)] cursor-pointer"
                         title="Download"
                       >
                         <Download className="w-4 h-4" />
-                      </a>
+                      </button>
                     </>
                   )}
                   <button onClick={() => openEdit(c)} className="p-2 rounded-lg text-[var(--text-secondary)] hover:text-[var(--accent)] cursor-pointer">

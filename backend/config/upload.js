@@ -1,7 +1,7 @@
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
-const { v4: uuidv4 } = require('uuid');
+const FileBlob = require('../models/FileBlob');
 
 const UPLOAD_ROOT = path.resolve(process.cwd(), process.env.UPLOAD_DIR || 'uploads');
 const MAX_FILE_SIZE = parseInt(process.env.MAX_FILE_SIZE || '10485760', 10);
@@ -21,7 +21,7 @@ const ALLOWED_GROUPS = {
       'image/png',
       'application/zip',
       'application/x-zip-compressed',
-      'application/octet-stream', // some browsers send this for zip/pptx/docx; extension check still enforces safety
+      'application/octet-stream',
     ],
   },
   certificates: {
@@ -42,26 +42,10 @@ const ALLOWED_GROUPS = {
   },
 };
 
-const ensureDir = (dirPath) => {
-  if (!fs.existsSync(dirPath)) {
-    fs.mkdirSync(dirPath, { recursive: true });
-  }
-};
-
 const createUploader = (group = 'files') => {
   const rules = ALLOWED_GROUPS[group] || ALLOWED_GROUPS.files;
 
-  const storage = multer.diskStorage({
-    destination: (req, file, cb) => {
-      const userDir = path.join(UPLOAD_ROOT, req.user ? String(req.user._id) : 'anonymous');
-      ensureDir(userDir);
-      cb(null, userDir);
-    },
-    filename: (req, file, cb) => {
-      const ext = path.extname(file.originalname).toLowerCase();
-      cb(null, `${uuidv4()}${ext}`);
-    },
-  });
+  const storage = multer.memoryStorage();
 
   const fileFilter = (req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
@@ -83,6 +67,61 @@ const createUploader = (group = 'files') => {
   });
 };
 
+const saveUploadedBlob = async (userId, file) => {
+  const blob = await FileBlob.create({
+    user: userId,
+    originalName: file.originalname,
+    mimeType: file.mimetype,
+    fileSize: file.size,
+    data: file.buffer,
+  });
+  return blob;
+};
+
+const deleteStoredFile = async ({ blobId, storagePath }) => {
+  if (blobId) {
+    await FileBlob.deleteOne({ _id: blobId }).catch(() => {});
+  }
+  if (storagePath) {
+    try {
+      const resolved = path.resolve(storagePath);
+      if (resolved.startsWith(UPLOAD_ROOT) && fs.existsSync(resolved)) {
+        fs.unlinkSync(resolved);
+      }
+    } catch {
+      // ignore
+    }
+  }
+};
+
+const sendStoredFile = async (res, { blobId, storagePath, originalName, mimeType }, inline = false) => {
+  if (blobId) {
+    const blob = await FileBlob.findById(blobId);
+    if (blob && blob.data) {
+      res.setHeader('Content-Type', blob.mimeType || mimeType || 'application/octet-stream');
+      res.setHeader(
+        'Content-Disposition',
+        `${inline ? 'inline' : 'attachment'}; filename="${encodeURIComponent(blob.originalName || originalName || 'file')}"`
+      );
+      return res.send(blob.data);
+    }
+  }
+
+  if (storagePath && fs.existsSync(storagePath)) {
+    if (inline) {
+      res.setHeader('Content-Type', mimeType || 'application/octet-stream');
+      res.setHeader(
+        'Content-Disposition',
+        `inline; filename="${encodeURIComponent(originalName || 'file')}"`
+      );
+      return res.sendFile(path.resolve(storagePath));
+    }
+    return res.download(path.resolve(storagePath), originalName || 'file');
+  }
+
+  return null;
+};
+
 const safeUnlink = (filePath) => {
   if (!filePath) return;
   try {
@@ -90,8 +129,8 @@ const safeUnlink = (filePath) => {
     if (resolved.startsWith(UPLOAD_ROOT) && fs.existsSync(resolved)) {
       fs.unlinkSync(resolved);
     }
-  } catch (err) {
-    console.error('Failed to remove file:', err.message);
+  } catch {
+    // ignore
   }
 };
 
@@ -99,5 +138,8 @@ module.exports = {
   UPLOAD_ROOT,
   MAX_FILE_SIZE,
   createUploader,
+  saveUploadedBlob,
+  deleteStoredFile,
+  sendStoredFile,
   safeUnlink,
 };

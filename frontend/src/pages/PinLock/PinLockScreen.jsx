@@ -104,7 +104,9 @@ const PinLockScreen = () => {
         await unlockWithPin(pinValue);
         toast.success('Welcome to MYLOG!');
       } catch (err) {
-        const msg = err.response?.data?.message || 'Incorrect PIN. Please try again.';
+        const msg = err.response
+          ? err.response.data?.message || 'Incorrect PIN. Please try again.'
+          : 'Cannot connect to server. Please check your backend or internet connection.';
         setErrorMsg(msg);
         toast.error(msg);
         setPin('');

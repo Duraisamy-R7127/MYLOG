@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Camera, Save, User } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Camera, Save, User, ExternalLink } from 'lucide-react';
 import { toast } from 'react-toastify';
 import api, { buildAuthedFileUrl } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -14,11 +14,32 @@ const Profile = () => {
     yearOfStudy: user?.yearOfStudy || '',
     bio: user?.bio || '',
     linkedinUrl: user?.linkedinUrl || '',
+    linkedinUrl2: user?.linkedinUrl2 || '',
     githubUrl: user?.githubUrl || '',
+    githubUrl2: user?.githubUrl2 || '',
     portfolioUrl: user?.portfolioUrl || '',
+    portfolioUrl2: user?.portfolioUrl2 || '',
   });
   const [saving, setSaving] = useState(false);
   const [picTimestamp, setPicTimestamp] = useState(Date.now());
+
+  useEffect(() => {
+    if (!user) return;
+    setForm({
+      fullName: user.fullName || '',
+      phoneNumber: user.phoneNumber || '',
+      collegeName: user.collegeName || '',
+      department: user.department || '',
+      yearOfStudy: user.yearOfStudy || '',
+      bio: user.bio || '',
+      linkedinUrl: user.linkedinUrl || '',
+      linkedinUrl2: user.linkedinUrl2 || '',
+      githubUrl: user.githubUrl || '',
+      githubUrl2: user.githubUrl2 || '',
+      portfolioUrl: user.portfolioUrl || '',
+      portfolioUrl2: user.portfolioUrl2 || '',
+    });
+  }, [user]);
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -56,7 +77,7 @@ const Profile = () => {
     e.target.value = '';
   };
 
-  const hasAvatar = Boolean(user?.profilePicture?.storagePath);
+  const hasAvatar = Boolean(user?.profilePicture?.blobId || user?.profilePicture?.storagePath);
   const avatarUrl = hasAvatar ? `${buildAuthedFileUrl('/auth/profile/picture')}&t=${picTimestamp}` : null;
 
   return (
@@ -120,17 +141,100 @@ const Profile = () => {
             <label className="block text-xs text-[var(--text-secondary)] mb-1">Year of Study</label>
             <input type="text" value={form.yearOfStudy} onChange={(e) => setForm({ ...form, yearOfStudy: e.target.value })} placeholder="e.g., 3rd Year B.Tech" className="mylog-input" />
           </div>
-          <div>
-            <label className="block text-xs text-[var(--text-secondary)] mb-1">LinkedIn URL</label>
-            <input type="text" value={form.linkedinUrl} onChange={(e) => setForm({ ...form, linkedinUrl: e.target.value })} className="mylog-input" />
+          <div className="space-y-2">
+            <label className="block text-xs text-[var(--text-secondary)]">LinkedIn URLs</label>
+            <div className="flex gap-1.5">
+              <input type="text" value={form.linkedinUrl} onChange={(e) => setForm({ ...form, linkedinUrl: e.target.value })} placeholder="https://linkedin.com/in/... (1)" className="mylog-input" />
+              {form.linkedinUrl && (
+                <a
+                  href={/^https?:\/\//i.test(form.linkedinUrl) ? form.linkedinUrl : `https://${form.linkedinUrl}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="p-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--accent)] shrink-0"
+                  title="Open LinkedIn 1"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              )}
+            </div>
+            <div className="flex gap-1.5">
+              <input type="text" value={form.linkedinUrl2} onChange={(e) => setForm({ ...form, linkedinUrl2: e.target.value })} placeholder="https://linkedin.com/in/... (2)" className="mylog-input" />
+              {form.linkedinUrl2 && (
+                <a
+                  href={/^https?:\/\//i.test(form.linkedinUrl2) ? form.linkedinUrl2 : `https://${form.linkedinUrl2}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="p-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--accent)] shrink-0"
+                  title="Open LinkedIn 2"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              )}
+            </div>
           </div>
-          <div>
-            <label className="block text-xs text-[var(--text-secondary)] mb-1">GitHub URL</label>
-            <input type="text" value={form.githubUrl} onChange={(e) => setForm({ ...form, githubUrl: e.target.value })} className="mylog-input" />
+          <div className="space-y-2">
+            <label className="block text-xs text-[var(--text-secondary)]">GitHub URLs</label>
+            <div className="flex gap-1.5">
+              <input type="text" value={form.githubUrl} onChange={(e) => setForm({ ...form, githubUrl: e.target.value })} placeholder="https://github.com/... (1)" className="mylog-input" />
+              {form.githubUrl && (
+                <a
+                  href={/^https?:\/\//i.test(form.githubUrl) ? form.githubUrl : `https://${form.githubUrl}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="p-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--accent)] shrink-0"
+                  title="Open GitHub 1"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              )}
+            </div>
+            <div className="flex gap-1.5">
+              <input type="text" value={form.githubUrl2} onChange={(e) => setForm({ ...form, githubUrl2: e.target.value })} placeholder="https://github.com/... (2)" className="mylog-input" />
+              {form.githubUrl2 && (
+                <a
+                  href={/^https?:\/\//i.test(form.githubUrl2) ? form.githubUrl2 : `https://${form.githubUrl2}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="p-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--accent)] shrink-0"
+                  title="Open GitHub 2"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              )}
+            </div>
           </div>
-          <div className="sm:col-span-2">
-            <label className="block text-xs text-[var(--text-secondary)] mb-1">Portfolio URL</label>
-            <input type="text" value={form.portfolioUrl} onChange={(e) => setForm({ ...form, portfolioUrl: e.target.value })} className="mylog-input" />
+          <div className="sm:col-span-2 space-y-2">
+            <label className="block text-xs text-[var(--text-secondary)]">Portfolio URLs</label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="flex gap-1.5">
+                <input type="text" value={form.portfolioUrl} onChange={(e) => setForm({ ...form, portfolioUrl: e.target.value })} placeholder="https://yourportfolio.com (1)" className="mylog-input" />
+                {form.portfolioUrl && (
+                  <a
+                    href={/^https?:\/\//i.test(form.portfolioUrl) ? form.portfolioUrl : `https://${form.portfolioUrl}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="p-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--accent)] shrink-0"
+                    title="Open Portfolio 1"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                  </a>
+                )}
+              </div>
+              <div className="flex gap-1.5">
+                <input type="text" value={form.portfolioUrl2} onChange={(e) => setForm({ ...form, portfolioUrl2: e.target.value })} placeholder="https://yourportfolio.com (2)" className="mylog-input" />
+                {form.portfolioUrl2 && (
+                  <a
+                    href={/^https?:\/\//i.test(form.portfolioUrl2) ? form.portfolioUrl2 : `https://${form.portfolioUrl2}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="p-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--accent)] shrink-0"
+                    title="Open Portfolio 2"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                  </a>
+                )}
+              </div>
+            </div>
           </div>
           <div className="sm:col-span-2">
             <label className="block text-xs text-[var(--text-secondary)] mb-1">Bio</label>

@@ -3,7 +3,7 @@ const path = require('path');
 const Hackathon = require('../models/Hackathon');
 const { sendSuccess, sendError, asyncHandler } = require('../utils/response');
 const { isValidObjectId, sanitizeUrl, parseStringArray } = require('../utils/validators');
-const { safeUnlink } = require('../config/upload');
+const { saveUploadedBlob, deleteStoredFile, sendStoredFile, safeUnlink } = require('../config/upload');
 
 exports.getHackathons = asyncHandler(async (req, res) => {
   const { status, search } = req.query;
@@ -184,21 +184,21 @@ exports.deleteRound = asyncHandler(async (req, res) => {
 exports.uploadDocument = asyncHandler(async (req, res) => {
   if (!req.file) return sendError(res, 400, 'Please upload a document.');
   if (!isValidObjectId(req.params.id)) {
-    safeUnlink(req.file.path);
     return sendError(res, 400, 'Invalid hackathon ID.');
   }
 
   const hackathon = await Hackathon.findOne({ _id: req.params.id, user: req.user._id });
   if (!hackathon) {
-    safeUnlink(req.file.path);
     return sendError(res, 404, 'Hackathon not found.');
   }
 
+  const blob = await saveUploadedBlob(req.user._id, req.file);
   hackathon.documents.push({
     originalName: req.file.originalname,
     mimeType: req.file.mimetype,
     fileSize: req.file.size,
-    storagePath: req.file.path,
+    storagePath: '',
+    blobId: blob._id,
   });
   await hackathon.save();
 
@@ -210,11 +210,10 @@ exports.downloadDocument = asyncHandler(async (req, res) => {
   if (!hackathon) return sendError(res, 404, 'Hackathon not found.');
 
   const doc = hackathon.documents.id(req.params.docId);
-  if (!doc || !fs.existsSync(doc.storagePath)) {
-    return sendError(res, 404, 'Document not found.');
-  }
+  if (!doc) return sendError(res, 404, 'Document not found.');
 
-  return res.download(path.resolve(doc.storagePath), doc.originalName);
+  const sent = await sendStoredFile(res, doc, false);
+  if (!sent) return sendError(res, 404, 'Document not found.');
 });
 
 exports.deleteDocument = asyncHandler(async (req, res) => {
@@ -224,7 +223,7 @@ exports.deleteDocument = asyncHandler(async (req, res) => {
   const doc = hackathon.documents.id(req.params.docId);
   if (!doc) return sendError(res, 404, 'Document not found.');
 
-  safeUnlink(doc.storagePath);
+  await deleteStoredFile(doc);
   doc.deleteOne();
   await hackathon.save();
   return sendSuccess(res, 200, 'Document deleted.', { hackathon });

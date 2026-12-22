@@ -74,4 +74,27 @@ export const buildAuthedFileUrl = (path) => {
   return `${base}${cleanPath}${cleanPath.includes('?') ? '&' : '?'}token=${encodeURIComponent(token || '')}`;
 };
 
+export const downloadAuthedFile = async (path, fallbackFilename = 'download') => {
+  const response = await API.get(path, { responseType: 'blob' });
+  const disposition = response.headers?.['content-disposition'] || '';
+  let filename = fallbackFilename;
+  const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
+  if (match && match[1]) {
+    try {
+      filename = decodeURIComponent(match[1]);
+    } catch {
+      filename = match[1];
+    }
+  }
+
+  const blobUrl = URL.createObjectURL(response.data);
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+};
+
 export default API;

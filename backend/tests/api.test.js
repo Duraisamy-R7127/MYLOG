@@ -160,6 +160,19 @@ test('Ideas, Files, Resumes, and Dashboard stats', async () => {
     .field('fileName', 'Notes.pdf')
     .attach('file', Buffer.from('%PDF-1.4 test content'), 'notes.pdf');
   assert.equal(fileUpload.status, 201);
+  const fileId = fileUpload.body.data.file._id;
+
+  const fileDownload = await request(app)
+    .get(`/api/files/${fileId}/download`)
+    .set('Authorization', `Bearer ${authToken}`);
+  assert.equal(fileDownload.status, 200);
+  assert.ok(fileDownload.headers['content-disposition'].includes('attachment'));
+
+  const filePreview = await request(app)
+    .get(`/api/files/${fileId}/preview`)
+    .set('Authorization', `Bearer ${authToken}`);
+  assert.equal(filePreview.status, 200);
+  assert.equal(filePreview.headers['x-frame-options'], undefined);
 
   const resume1 = await request(app)
     .post('/api/resumes')
@@ -169,6 +182,40 @@ test('Ideas, Files, Resumes, and Dashboard stats', async () => {
     .attach('file', Buffer.from('%PDF-1.4 resume'), 'resume.pdf');
   assert.equal(resume1.status, 201);
   assert.equal(resume1.body.data.resume.isPrimary, true);
+  const resumeId = resume1.body.data.resume._id;
+
+  const resumeDownload = await request(app)
+    .get(`/api/resumes/${resumeId}/download`)
+    .set('Authorization', `Bearer ${authToken}`);
+  assert.equal(resumeDownload.status, 200);
+
+  const resumePreview = await request(app)
+    .get(`/api/resumes/${resumeId}/preview`)
+    .set('Authorization', `Bearer ${authToken}`);
+  assert.equal(resumePreview.status, 200);
+  assert.equal(resumePreview.headers['x-frame-options'], undefined);
+
+  // Upload second (non-primary) resume and verify both preview & download work
+  const resume2 = await request(app)
+    .post('/api/resumes')
+    .set('Authorization', `Bearer ${authToken}`)
+    .field('title', 'ML Resume')
+    .field('version', 'v2.0')
+    .field('isPrimary', 'false')
+    .attach('file', Buffer.from('%PDF-1.4 resume2'), 'resume2.pdf');
+  assert.equal(resume2.status, 201);
+  assert.equal(resume2.body.data.resume.isPrimary, false);
+  const resume2Id = resume2.body.data.resume._id;
+
+  const r2Download = await request(app)
+    .get(`/api/resumes/${resume2Id}/download`)
+    .set('Authorization', `Bearer ${authToken}`);
+  assert.equal(r2Download.status, 200);
+
+  const r2Preview = await request(app)
+    .get(`/api/resumes/${resume2Id}/preview`)
+    .set('Authorization', `Bearer ${authToken}`);
+  assert.equal(r2Preview.status, 200);
 
   const stats = await request(app)
     .get('/api/dashboard/stats')

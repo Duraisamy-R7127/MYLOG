@@ -1,9 +1,7 @@
-const fs = require('fs');
-const path = require('path');
 const Certificate = require('../models/Certificate');
 const { sendSuccess, sendError, asyncHandler } = require('../utils/response');
 const { isValidObjectId, sanitizeUrl } = require('../utils/validators');
-const { safeUnlink } = require('../config/upload');
+const { saveUploadedBlob, deleteStoredFile, sendStoredFile } = require('../config/upload');
 
 exports.getCertificates = asyncHandler(async (req, res) => {
   const { category, search, sort } = req.query;
@@ -26,18 +24,20 @@ exports.getCertificates = asyncHandler(async (req, res) => {
 exports.createCertificate = asyncHandler(async (req, res) => {
   const { name, issuingOrganization, issueDate } = req.body;
   if (!name || !issuingOrganization || !issueDate) {
-    if (req.file) safeUnlink(req.file.path);
     return sendError(res, 400, 'Certificate name, issuing organization, and issue date are required.');
   }
 
-  const fileMeta = req.file
-    ? {
-        originalName: req.file.originalname,
-        mimeType: req.file.mimetype,
-        fileSize: req.file.size,
-        storagePath: req.file.path,
-      }
-    : { originalName: '', mimeType: '', fileSize: 0, storagePath: '' };
+  let fileMeta = { originalName: '', mimeType: '', fileSize: 0, storagePath: '', blobId: null };
+  if (req.file) {
+    const blob = await saveUploadedBlob(req.user._id, req.file);
+    fileMeta = {
+      originalName: req.file.originalname,
+      mimeType: req.file.mimetype,
+      fileSize: req.file.size,
+      storagePath: '',
+      blobId: blob._id,
+    };
+  }
 
   const certificate = await Certificate.create({
     user: req.user._id,
@@ -57,13 +57,11 @@ exports.createCertificate = asyncHandler(async (req, res) => {
 
 exports.updateCertificate = asyncHandler(async (req, res) => {
   if (!isValidObjectId(req.params.id)) {
-    if (req.file) safeUnlink(req.file.path);
     return sendError(res, 400, 'Invalid certificate ID.');
   }
 
   const cert = await Certificate.findOne({ _id: req.params.id, user: req.user._id });
   if (!cert) {
-    if (req.file) safeUnlink(req.file.path);
     return sendError(res, 404, 'Certificate not found.');
   }
 
@@ -77,12 +75,14 @@ exports.updateCertificate = asyncHandler(async (req, res) => {
   }
 
   if (req.file) {
-    if (cert.file?.storagePath) safeUnlink(cert.file.storagePath);
+    if (cert.file) await deleteStoredFile(cert.file);
+    const blob = await saveUploadedBlob(req.user._id, req.file);
     cert.file = {
       originalName: req.file.originalname,
       mimeType: req.file.mimetype,
       fileSize: req.file.size,
-      storagePath: req.file.path,
+      storagePath: '',
+      blobId: blob._id,
     };
   }
 
@@ -93,21 +93,19 @@ exports.updateCertificate = asyncHandler(async (req, res) => {
 exports.downloadCertificate = asyncHandler(async (req, res) => {
   if (!isValidObjectId(req.params.id)) return sendError(res, 400, 'Invalid certificate ID.');
   const cert = await Certificate.findOne({ _id: req.params.id, user: req.user._id });
-  if (!cert || !cert.file?.storagePath || !fs.existsSync(cert.file.storagePath)) {
-    return sendError(res, 404, 'Certificate file not found.');
-  }
-  return res.download(path.resolve(cert.file.storagePath), cert.file.originalName);
+  if (!cert || !cert.file) return sendError(res, 404, 'Certificate file not found.');
+
+  const sent = await sendStoredFile(res, cert.file, false);
+  if (!sent) return sendError(res, 404, 'Certificate file not found. Please re-upload it.');
 });
 
 exports.previewCertificate = asyncHandler(async (req, res) => {
   if (!isValidObjectId(req.params.id)) return sendError(res, 400, 'Invalid certificate ID.');
   const cert = await Certificate.findOne({ _id: req.params.id, user: req.user._id });
-  if (!cert || !cert.file?.storagePath || !fs.existsSync(cert.file.storagePath)) {
-    return sendError(res, 404, 'Certificate file not found.');
-  }
-  res.setHeader('Content-Type', cert.file.mimeType);
-  res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(cert.file.originalName)}"`);
-  return res.sendFile(path.resolve(cert.file.storagePath));
+  if (!cert || !cert.file) return sendError(res, 404, 'Certificate file not found.');
+
+  const sent = await sendStoredFile(res, cert.file, true);
+  if (!sent) return sendError(res, 404, 'Certificate file not found. Please re-upload it.');
 });
 
 exports.deleteCertificate = asyncHandler(async (req, res) => {
@@ -115,7 +113,7 @@ exports.deleteCertificate = asyncHandler(async (req, res) => {
   const cert = await Certificate.findOne({ _id: req.params.id, user: req.user._id });
   if (!cert) return sendError(res, 404, 'Certificate not found.');
 
-  if (cert.file?.storagePath) safeUnlink(cert.file.storagePath);
+  if (cert.file) await deleteStoredFile(cert.file);
   await Certificate.deleteOne({ _id: cert._id });
   return sendSuccess(res, 200, 'Certificate deleted successfully.');
 });

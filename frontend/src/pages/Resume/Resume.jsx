@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { FileUser, Upload, Download, Eye, Trash2, Star, RefreshCw, ExternalLink } from 'lucide-react';
 import { toast } from 'react-toastify';
-import api, { buildAuthedFileUrl } from '../../services/api';
+import api, { buildAuthedFileUrl, downloadAuthedFile } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import Modal from '../../components/Modal';
 import EmptyState from '../../components/EmptyState';
@@ -21,9 +21,25 @@ const Resume = () => {
 
   const [links, setLinks] = useState({
     linkedinUrl: user?.linkedinUrl || '',
+    linkedinUrl2: user?.linkedinUrl2 || '',
     githubUrl: user?.githubUrl || '',
+    githubUrl2: user?.githubUrl2 || '',
     portfolioUrl: user?.portfolioUrl || '',
+    portfolioUrl2: user?.portfolioUrl2 || '',
   });
+  const [savingLinks, setSavingLinks] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    setLinks({
+      linkedinUrl: user.linkedinUrl || '',
+      linkedinUrl2: user.linkedinUrl2 || '',
+      githubUrl: user.githubUrl || '',
+      githubUrl2: user.githubUrl2 || '',
+      portfolioUrl: user.portfolioUrl || '',
+      portfolioUrl2: user.portfolioUrl2 || '',
+    });
+  }, [user]);
 
   const fetchResumes = useCallback(async () => {
     setLoading(true);
@@ -114,12 +130,15 @@ const Resume = () => {
 
   const handleSaveLinks = async (e) => {
     e.preventDefault();
+    setSavingLinks(true);
     try {
       const { data } = await api.put('/auth/profile', links);
       updateUserState(data.data.user);
-      toast.success('Profile links updated.');
+      toast.success('Career & portfolio links saved.');
     } catch {
       toast.error('Failed to update links.');
+    } finally {
+      setSavingLinks(false);
     }
   };
 
@@ -141,57 +160,135 @@ const Resume = () => {
       <form onSubmit={handleSaveLinks} className="mylog-card p-5 space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold">Career & Portfolio Links</h2>
-          <button type="submit" className="mylog-btn-secondary text-xs py-1.5 px-3">
-            Save Links
+          <button type="submit" disabled={savingLinks} className="mylog-btn-secondary text-xs py-1.5 px-3 disabled:opacity-60">
+            {savingLinks ? 'Saving...' : 'Save Links'}
           </button>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div>
-            <label className="block text-[11px] text-[var(--text-secondary)] mb-1">LinkedIn URL</label>
+          <div className="space-y-2">
+            <label className="block text-[11px] text-[var(--text-secondary)]">LinkedIn URLs</label>
             <div className="flex gap-1">
               <input
                 type="text"
                 value={links.linkedinUrl}
                 onChange={(e) => setLinks({ ...links, linkedinUrl: e.target.value })}
-                placeholder="https://linkedin.com/in/..."
+                placeholder="https://linkedin.com/in/... (1)"
                 className="mylog-input"
               />
               {links.linkedinUrl && (
-                <a href={links.linkedinUrl} target="_blank" rel="noreferrer" className="p-2.5 rounded-xl bg-[var(--bg-elevated)] text-[var(--accent)]">
+                <a
+                  href={/^https?:\/\//i.test(links.linkedinUrl) ? links.linkedinUrl : `https://${links.linkedinUrl}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="p-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--accent)] shrink-0"
+                  title="Open LinkedIn 1"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              )}
+            </div>
+            <div className="flex gap-1">
+              <input
+                type="text"
+                value={links.linkedinUrl2}
+                onChange={(e) => setLinks({ ...links, linkedinUrl2: e.target.value })}
+                placeholder="https://linkedin.com/in/... (2)"
+                className="mylog-input"
+              />
+              {links.linkedinUrl2 && (
+                <a
+                  href={/^https?:\/\//i.test(links.linkedinUrl2) ? links.linkedinUrl2 : `https://${links.linkedinUrl2}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="p-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--accent)] shrink-0"
+                  title="Open LinkedIn 2"
+                >
                   <ExternalLink className="w-4 h-4" />
                 </a>
               )}
             </div>
           </div>
-          <div>
-            <label className="block text-[11px] text-[var(--text-secondary)] mb-1">GitHub URL</label>
+          <div className="space-y-2">
+            <label className="block text-[11px] text-[var(--text-secondary)]">GitHub URLs</label>
             <div className="flex gap-1">
               <input
                 type="text"
                 value={links.githubUrl}
                 onChange={(e) => setLinks({ ...links, githubUrl: e.target.value })}
-                placeholder="https://github.com/..."
+                placeholder="https://github.com/... (1)"
                 className="mylog-input"
               />
               {links.githubUrl && (
-                <a href={links.githubUrl} target="_blank" rel="noreferrer" className="p-2.5 rounded-xl bg-[var(--bg-elevated)] text-[var(--accent)]">
+                <a
+                  href={/^https?:\/\//i.test(links.githubUrl) ? links.githubUrl : `https://${links.githubUrl}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="p-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--accent)] shrink-0"
+                  title="Open GitHub 1"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              )}
+            </div>
+            <div className="flex gap-1">
+              <input
+                type="text"
+                value={links.githubUrl2}
+                onChange={(e) => setLinks({ ...links, githubUrl2: e.target.value })}
+                placeholder="https://github.com/... (2)"
+                className="mylog-input"
+              />
+              {links.githubUrl2 && (
+                <a
+                  href={/^https?:\/\//i.test(links.githubUrl2) ? links.githubUrl2 : `https://${links.githubUrl2}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="p-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--accent)] shrink-0"
+                  title="Open GitHub 2"
+                >
                   <ExternalLink className="w-4 h-4" />
                 </a>
               )}
             </div>
           </div>
-          <div>
-            <label className="block text-[11px] text-[var(--text-secondary)] mb-1">Portfolio URL</label>
+          <div className="space-y-2">
+            <label className="block text-[11px] text-[var(--text-secondary)]">Portfolio URLs</label>
             <div className="flex gap-1">
               <input
                 type="text"
                 value={links.portfolioUrl}
                 onChange={(e) => setLinks({ ...links, portfolioUrl: e.target.value })}
-                placeholder="https://yourportfolio.com"
+                placeholder="https://yourportfolio.com (1)"
                 className="mylog-input"
               />
               {links.portfolioUrl && (
-                <a href={links.portfolioUrl} target="_blank" rel="noreferrer" className="p-2.5 rounded-xl bg-[var(--bg-elevated)] text-[var(--accent)]">
+                <a
+                  href={/^https?:\/\//i.test(links.portfolioUrl) ? links.portfolioUrl : `https://${links.portfolioUrl}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="p-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--accent)] shrink-0"
+                  title="Open Portfolio 1"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              )}
+            </div>
+            <div className="flex gap-1">
+              <input
+                type="text"
+                value={links.portfolioUrl2}
+                onChange={(e) => setLinks({ ...links, portfolioUrl2: e.target.value })}
+                placeholder="https://yourportfolio.com (2)"
+                className="mylog-input"
+              />
+              {links.portfolioUrl2 && (
+                <a
+                  href={/^https?:\/\//i.test(links.portfolioUrl2) ? links.portfolioUrl2 : `https://${links.portfolioUrl2}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="p-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--accent)] shrink-0"
+                  title="Open Portfolio 2"
+                >
                   <ExternalLink className="w-4 h-4" />
                 </a>
               )}
@@ -255,13 +352,17 @@ const Resume = () => {
                     <Eye className="w-4 h-4" />
                   </button>
                 )}
-                <a
-                  href={buildAuthedFileUrl(`/resumes/${r._id}/download`)}
-                  className="p-2 rounded-lg bg-[var(--bg-elevated)] text-[var(--accent)]"
+                <button
+                  onClick={() =>
+                    downloadAuthedFile(`/resumes/${r._id}/download`, r.file?.originalName || r.title).catch((err) =>
+                      toast.error(err.response?.data?.message || 'Failed to download resume.')
+                    )
+                  }
+                  className="p-2 rounded-lg bg-[var(--bg-elevated)] text-[var(--accent)] cursor-pointer"
                   title="Download"
                 >
                   <Download className="w-4 h-4" />
-                </a>
+                </button>
                 <button
                   onClick={() => openReplace(r)}
                   className="p-2 rounded-lg bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--accent)] cursor-pointer"

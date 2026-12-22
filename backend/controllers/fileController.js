@@ -1,9 +1,8 @@
-const fs = require('fs');
 const path = require('path');
 const FileModel = require('../models/File');
 const { sendSuccess, sendError, asyncHandler } = require('../utils/response');
 const { isValidObjectId, parseStringArray } = require('../utils/validators');
-const { safeUnlink } = require('../config/upload');
+const { saveUploadedBlob, deleteStoredFile, sendStoredFile } = require('../config/upload');
 
 exports.getFiles = asyncHandler(async (req, res) => {
   const { category, search, sort } = req.query;
@@ -29,6 +28,7 @@ exports.uploadFile = asyncHandler(async (req, res) => {
     return sendError(res, 400, 'Please select a file to upload.');
   }
 
+  const blob = await saveUploadedBlob(req.user._id, req.file);
   const ext = path.extname(req.file.originalname).replace('.', '').toUpperCase() || 'FILE';
   const fileDoc = await FileModel.create({
     user: req.user._id,
@@ -41,7 +41,8 @@ exports.uploadFile = asyncHandler(async (req, res) => {
     fileType: ext,
     mimeType: req.file.mimetype,
     fileSize: req.file.size,
-    storagePath: req.file.path,
+    storagePath: '',
+    blobId: blob._id,
   });
 
   return sendSuccess(res, 201, 'File uploaded successfully.', { file: fileDoc });
@@ -66,23 +67,19 @@ exports.updateFileMetadata = asyncHandler(async (req, res) => {
 exports.downloadFile = asyncHandler(async (req, res) => {
   if (!isValidObjectId(req.params.id)) return sendError(res, 400, 'Invalid file ID.');
   const fileDoc = await FileModel.findOne({ _id: req.params.id, user: req.user._id });
-  if (!fileDoc || !fs.existsSync(fileDoc.storagePath)) {
-    return sendError(res, 404, 'File not found.');
-  }
+  if (!fileDoc) return sendError(res, 404, 'File not found.');
 
-  return res.download(path.resolve(fileDoc.storagePath), fileDoc.originalName);
+  const sent = await sendStoredFile(res, fileDoc, false);
+  if (!sent) return sendError(res, 404, 'File data not found. Please re-upload this file.');
 });
 
 exports.previewFile = asyncHandler(async (req, res) => {
   if (!isValidObjectId(req.params.id)) return sendError(res, 400, 'Invalid file ID.');
   const fileDoc = await FileModel.findOne({ _id: req.params.id, user: req.user._id });
-  if (!fileDoc || !fs.existsSync(fileDoc.storagePath)) {
-    return sendError(res, 404, 'File not found.');
-  }
+  if (!fileDoc) return sendError(res, 404, 'File not found.');
 
-  res.setHeader('Content-Type', fileDoc.mimeType);
-  res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(fileDoc.originalName)}"`);
-  return res.sendFile(path.resolve(fileDoc.storagePath));
+  const sent = await sendStoredFile(res, fileDoc, true);
+  if (!sent) return sendError(res, 404, 'File data not found. Please re-upload this file.');
 });
 
 exports.deleteFile = asyncHandler(async (req, res) => {
@@ -90,7 +87,7 @@ exports.deleteFile = asyncHandler(async (req, res) => {
   const fileDoc = await FileModel.findOne({ _id: req.params.id, user: req.user._id });
   if (!fileDoc) return sendError(res, 404, 'File not found.');
 
-  safeUnlink(fileDoc.storagePath);
+  await deleteStoredFile(fileDoc);
   await FileModel.deleteOne({ _id: fileDoc._id });
   return sendSuccess(res, 200, 'File deleted successfully.');
 });

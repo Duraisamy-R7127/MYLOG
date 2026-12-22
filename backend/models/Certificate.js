@@ -31,6 +31,7 @@ const certificateSchema = new mongoose.Schema(
       mimeType: { type: String, default: '' },
       fileSize: { type: Number, default: 0 },
       storagePath: { type: String, default: '' },
+      blobId: { type: mongoose.Schema.Types.ObjectId, ref: 'FileBlob', default: null },
     },
   },
   { timestamps: true }

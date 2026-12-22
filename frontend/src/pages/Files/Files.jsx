@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { FileText, Upload, Search, Download, Eye, Edit2, Trash2 } from 'lucide-react';
 import { toast } from 'react-toastify';
-import api, { buildAuthedFileUrl } from '../../services/api';
+import api, { buildAuthedFileUrl, downloadAuthedFile } from '../../services/api';
 import Modal from '../../components/Modal';
 import EmptyState from '../../components/EmptyState';
 import LoadingSpinner from '../../components/LoadingSpinner';
@@ -203,13 +203,17 @@ const Files = () => {
                     <Eye className="w-4 h-4" />
                   </button>
                 )}
-                <a
-                  href={buildAuthedFileUrl(`/files/${f._id}/download`)}
-                  className="p-2 rounded-lg text-[var(--accent)] hover:bg-[var(--bg-elevated)]"
+                <button
+                  onClick={() =>
+                    downloadAuthedFile(`/files/${f._id}/download`, f.originalName || f.fileName).catch((err) =>
+                      toast.error(err.response?.data?.message || 'Failed to download file.')
+                    )
+                  }
+                  className="p-2 rounded-lg text-[var(--accent)] hover:bg-[var(--bg-elevated)] cursor-pointer"
                   title="Download"
                 >
                   <Download className="w-4 h-4" />
-                </a>
+                </button>
                 <button
                   onClick={() => setEditItem({ ...f, tagsText: (f.tags || []).join(', ') })}
                   className="p-2 rounded-lg text-[var(--text-secondary)] hover:text-[var(--accent)] hover:bg-[var(--bg-elevated)] cursor-pointer"

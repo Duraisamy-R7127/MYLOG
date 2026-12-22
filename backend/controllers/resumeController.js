@@ -1,9 +1,7 @@
-const fs = require('fs');
-const path = require('path');
 const Resume = require('../models/Resume');
 const { sendSuccess, sendError, asyncHandler } = require('../utils/response');
 const { isValidObjectId } = require('../utils/validators');
-const { safeUnlink } = require('../config/upload');
+const { saveUploadedBlob, deleteStoredFile, sendStoredFile } = require('../config/upload');
 
 exports.getResumes = asyncHandler(async (req, res) => {
   const resumes = await Resume.find({ user: req.user._id }).sort({
@@ -19,10 +17,10 @@ exports.uploadResume = asyncHandler(async (req, res) => {
   }
   const { title, version, description, isPrimary } = req.body;
   if (!title || !title.trim()) {
-    safeUnlink(req.file.path);
     return sendError(res, 400, 'Resume title is required.');
   }
 
+  const blob = await saveUploadedBlob(req.user._id, req.file);
   const count = await Resume.countDocuments({ user: req.user._id });
   const makePrimary = isPrimary === 'true' || isPrimary === true || count === 0;
 
@@ -42,7 +40,8 @@ exports.uploadResume = asyncHandler(async (req, res) => {
       originalName: req.file.originalname,
       mimeType: req.file.mimetype,
       fileSize: req.file.size,
-      storagePath: req.file.path,
+      storagePath: '',
+      blobId: blob._id,
     },
   });
 
@@ -51,13 +50,11 @@ exports.uploadResume = asyncHandler(async (req, res) => {
 
 exports.updateResume = asyncHandler(async (req, res) => {
   if (!isValidObjectId(req.params.id)) {
-    if (req.file) safeUnlink(req.file.path);
     return sendError(res, 400, 'Invalid resume ID.');
   }
 
   const resume = await Resume.findOne({ _id: req.params.id, user: req.user._id });
   if (!resume) {
-    if (req.file) safeUnlink(req.file.path);
     return sendError(res, 404, 'Resume not found.');
   }
 
@@ -66,12 +63,14 @@ exports.updateResume = asyncHandler(async (req, res) => {
   if (req.body.description !== undefined) resume.description = req.body.description;
 
   if (req.file) {
-    safeUnlink(resume.file?.storagePath);
+    if (resume.file) await deleteStoredFile(resume.file);
+    const blob = await saveUploadedBlob(req.user._id, req.file);
     resume.file = {
       originalName: req.file.originalname,
       mimeType: req.file.mimetype,
       fileSize: req.file.size,
-      storagePath: req.file.path,
+      storagePath: '',
+      blobId: blob._id,
     };
   }
 
@@ -95,21 +94,19 @@ exports.setPrimaryResume = asyncHandler(async (req, res) => {
 exports.downloadResume = asyncHandler(async (req, res) => {
   if (!isValidObjectId(req.params.id)) return sendError(res, 400, 'Invalid resume ID.');
   const resume = await Resume.findOne({ _id: req.params.id, user: req.user._id });
-  if (!resume || !resume.file?.storagePath || !fs.existsSync(resume.file.storagePath)) {
-    return sendError(res, 404, 'Resume file not found.');
-  }
-  return res.download(path.resolve(resume.file.storagePath), resume.file.originalName);
+  if (!resume || !resume.file) return sendError(res, 404, 'Resume file not found.');
+
+  const sent = await sendStoredFile(res, resume.file, false);
+  if (!sent) return sendError(res, 404, 'Resume file not found. Please re-upload this resume.');
 });
 
 exports.previewResume = asyncHandler(async (req, res) => {
   if (!isValidObjectId(req.params.id)) return sendError(res, 400, 'Invalid resume ID.');
   const resume = await Resume.findOne({ _id: req.params.id, user: req.user._id });
-  if (!resume || !resume.file?.storagePath || !fs.existsSync(resume.file.storagePath)) {
-    return sendError(res, 404, 'Resume file not found.');
-  }
-  res.setHeader('Content-Type', resume.file.mimeType);
-  res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(resume.file.originalName)}"`);
-  return res.sendFile(path.resolve(resume.file.storagePath));
+  if (!resume || !resume.file) return sendError(res, 404, 'Resume file not found.');
+
+  const sent = await sendStoredFile(res, resume.file, true);
+  if (!sent) return sendError(res, 404, 'Resume file not found. Please re-upload this resume.');
 });
 
 exports.deleteResume = asyncHandler(async (req, res) => {
@@ -117,7 +114,7 @@ exports.deleteResume = asyncHandler(async (req, res) => {
   const resume = await Resume.findOne({ _id: req.params.id, user: req.user._id });
   if (!resume) return sendError(res, 404, 'Resume not found.');
 
-  safeUnlink(resume.file?.storagePath);
+  if (resume.file) await deleteStoredFile(resume.file);
   const wasPrimary = resume.isPrimary;
   await Resume.deleteOne({ _id: resume._id });
 

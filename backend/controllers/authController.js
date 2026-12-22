@@ -12,7 +12,7 @@ const Resume = require('../models/Resume');
 const Notification = require('../models/Notification');
 const { sendSuccess, sendError, asyncHandler } = require('../utils/response');
 const { isValidEmail, sanitizeUrl } = require('../utils/validators');
-const { safeUnlink } = require('../config/upload');
+const { saveUploadedBlob, deleteStoredFile, sendStoredFile, safeUnlink } = require('../config/upload');
 
 const generateToken = (userId, rememberMe = false) => {
   const expiresIn = rememberMe ? '30d' : process.env.JWT_EXPIRES_IN || '7d';
@@ -93,8 +93,11 @@ exports.updateProfile = asyncHandler(async (req, res) => {
     'yearOfStudy',
     'bio',
     'linkedinUrl',
+    'linkedinUrl2',
     'githubUrl',
+    'githubUrl2',
     'portfolioUrl',
+    'portfolioUrl2',
     'theme',
     'timezone',
   ];
@@ -104,7 +107,11 @@ exports.updateProfile = asyncHandler(async (req, res) => {
 
   for (const field of allowedFields) {
     if (req.body[field] !== undefined) {
-      if (['linkedinUrl', 'githubUrl', 'portfolioUrl'].includes(field)) {
+      if (
+        ['linkedinUrl', 'linkedinUrl2', 'githubUrl', 'githubUrl2', 'portfolioUrl', 'portfolioUrl2'].includes(
+          field
+        )
+      ) {
         user[field] = sanitizeUrl(req.body[field]);
       } else {
         user[field] = req.body[field];
@@ -125,18 +132,19 @@ exports.uploadProfilePicture = asyncHandler(async (req, res) => {
 
   const user = await User.findById(req.user._id);
   if (!user) {
-    safeUnlink(req.file.path);
     return sendError(res, 404, 'User not found.');
   }
 
-  if (user.profilePicture?.storagePath) {
-    safeUnlink(user.profilePicture.storagePath);
+  if (user.profilePicture) {
+    await deleteStoredFile(user.profilePicture);
   }
 
+  const blob = await saveUploadedBlob(req.user._id, req.file);
   user.profilePicture = {
     originalName: req.file.originalname,
     mimeType: req.file.mimetype,
-    storagePath: req.file.path,
+    storagePath: '',
+    blobId: blob._id,
   };
   await user.save();
 
@@ -147,11 +155,11 @@ exports.uploadProfilePicture = asyncHandler(async (req, res) => {
 
 exports.getProfilePicture = asyncHandler(async (req, res) => {
   const pic = req.user.profilePicture;
-  if (!pic?.storagePath || !fs.existsSync(pic.storagePath)) {
+  if (!pic || (!pic.blobId && !pic.storagePath)) {
     return sendError(res, 404, 'No profile picture found.');
   }
-  res.setHeader('Content-Type', pic.mimeType || 'image/jpeg');
-  return res.sendFile(path.resolve(pic.storagePath));
+  const sent = await sendStoredFile(res, pic, true);
+  if (!sent) return sendError(res, 404, 'No profile picture found.');
 });
 
 exports.changePassword = asyncHandler(async (req, res) => {

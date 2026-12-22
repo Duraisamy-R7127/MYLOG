@@ -80,7 +80,7 @@ const MainLayout = () => {
   const { unreadCount } = useNotifications();
   const location = useLocation();
 
-  const hasAvatar = Boolean(user?.profilePicture?.storagePath);
+  const hasAvatar = Boolean(user?.profilePicture?.blobId || user?.profilePicture?.storagePath);
   const avatarUrl = hasAvatar ? buildAuthedFileUrl('/auth/profile/picture') : null;
 
   const activeItem = NAV_SECTIONS.flatMap((s) => s.items).find((i) =>

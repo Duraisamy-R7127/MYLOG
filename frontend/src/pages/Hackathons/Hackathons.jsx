@@ -14,7 +14,7 @@ import {
   Bell,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
-import api, { buildAuthedFileUrl } from '../../services/api';
+import api, { downloadAuthedFile } from '../../services/api';
 import Modal from '../../components/Modal';
 import EmptyState from '../../components/EmptyState';
 import LoadingSpinner from '../../components/LoadingSpinner';
@@ -467,13 +467,18 @@ const Hackathons = () => {
                     <div className="text-[11px] text-[var(--text-secondary)]">{formatFileSize(doc.fileSize)}</div>
                   </div>
                   <div className="flex items-center gap-1">
-                    <a
-                      href={buildAuthedFileUrl(`/hackathons/${selectedHack._id}/documents/${doc._id}/download`)}
-                      className="p-1.5 text-[var(--accent)] hover:bg-[var(--bg-card)] rounded-lg"
+                    <button
+                      onClick={() =>
+                        downloadAuthedFile(
+                          `/hackathons/${selectedHack._id}/documents/${doc._id}/download`,
+                          doc.originalName
+                        ).catch((err) => toast.error(err.response?.data?.message || 'Failed to download document.'))
+                      }
+                      className="p-1.5 text-[var(--accent)] hover:bg-[var(--bg-card)] rounded-lg cursor-pointer"
                       title="Download"
                     >
                       <Download className="w-4 h-4" />
-                    </a>
+                    </button>
                     <button
                       onClick={() => handleDeleteDoc(doc._id)}
                       className="p-1.5 text-[var(--text-secondary)] hover:text-red-400 rounded-lg cursor-pointer"
